@@ -3,7 +3,38 @@
  */
 import { evaluate, evaluateAsync, KNOWN_PATHS, safeString } from '../connection.js';
 
-const MAX_OHLCV_BARS = 500;
+export async function executePaperTrade(side) {
+  try {
+    const script = `
+      (function() {
+        try {
+          const isLong = "${side}" === "LONG";
+          // Try to click the quick trade buttons often found in the chart header or floating panel
+          const btnName = isLong ? "buy-button" : "sell-button";
+          const quickBtn = document.querySelector('[data-name="' + btnName + '"]');
+          if (quickBtn) { 
+            quickBtn.click();
+            return true;
+          }
+          
+          // Alternatively, try to find the standard text buttons in the order panel
+          const btns = Array.from(document.querySelectorAll('button, div[role="button"]'));
+          const targetBtn = btns.find(b => b.innerText && b.innerText.toLowerCase().includes(isLong ? 'buy' : 'sell') && b.innerText.toLowerCase().includes('market'));
+          if (targetBtn) {
+            targetBtn.click();
+            return true;
+          }
+          return false;
+        } catch(e) { return false; }
+      })();
+    `;
+    return await evaluate(script);
+  } catch(err) {
+    return false;
+  }
+}
+
+const MAX_OHLCV_BARS = 1000;
 const MAX_TRADES = 20;
 const CHART_API = KNOWN_PATHS.chartApi;
 const BARS_PATH = KNOWN_PATHS.mainSeriesBars;
@@ -275,6 +306,56 @@ export async function getQuote({ symbol } = {}) {
   `);
   if (!data || (!data.last && !data.close)) throw new Error('Could not retrieve quote. The chart may still be loading.');
   return { success: true, ...data };
+}
+
+export async function updateOverlay(pos, msg = null) {
+  try {
+    const code = `
+      (function() {
+        var existing = document.getElementById('bot-overlay');
+        if (!existing) {
+          existing = document.createElement('div');
+          existing.id = 'bot-overlay';
+          existing.style.position = 'absolute';
+          existing.style.top = '70px';
+          existing.style.left = '50%';
+          existing.style.transform = 'translateX(-50%)';
+          existing.style.zIndex = '999999';
+          existing.style.padding = '12px 24px';
+          existing.style.borderRadius = '8px';
+          existing.style.fontFamily = 'monospace';
+          existing.style.fontWeight = 'bold';
+          existing.style.fontSize = '18px';
+          existing.style.boxShadow = '0 4px 12px rgba(0,0,0,0.5)';
+          existing.style.pointerEvents = 'none';
+          existing.style.transition = 'opacity 0.5s';
+          document.body.appendChild(existing);
+        }
+        
+        var pos = ${pos ? JSON.stringify(pos) : 'null'};
+        var msg = ${msg ? JSON.stringify(msg) : 'null'};
+        
+        if (msg) {
+          existing.style.background = 'rgba(245, 200, 66, 0.9)';
+          existing.style.color = '#000';
+          existing.innerHTML = msg;
+          setTimeout(function() {
+            var el = document.getElementById('bot-overlay');
+            if (el && el.innerHTML === msg) el.style.opacity = '0';
+          }, 3000);
+        } else if (pos) {
+          existing.style.opacity = '1';
+          var isLong = pos.side === 'LONG';
+          existing.style.background = isLong ? 'rgba(34,197,94,0.9)' : 'rgba(239,68,68,0.9)';
+          existing.style.color = 'white';
+          existing.innerHTML = (isLong ? '🟢 LONG EXECUTED' : '🔴 SHORT EXECUTED') + ' @ $' + pos.entry.toFixed(2) + ' &nbsp;|&nbsp; SL: $' + pos.sl.toFixed(2) + ' &nbsp;|&nbsp; TP: $' + pos.tp.toFixed(2) + ' &nbsp;|&nbsp; QTY: ' + pos.qty;
+        } else {
+          existing.style.opacity = '0';
+        }
+      })();
+    `;
+    await evaluate(code);
+  } catch(e) {}
 }
 
 export async function getDepth() {

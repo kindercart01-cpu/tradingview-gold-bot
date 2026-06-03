@@ -4,3 +4,8 @@ scripts/current.pine
 temp_*
 *.log
 discovery-log.json
+
+bot_state.json
+bot_trades.json
+bot_debug.log
+

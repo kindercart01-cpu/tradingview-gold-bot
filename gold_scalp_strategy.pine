@@ -1,0 +1,151 @@
+//@version=6
+strategy(title="XAUUSD 5M Scalper - Auto Paper Bot", shorttitle="GOLD-SCALP", overlay=true, default_qty_type=strategy.fixed, default_qty_value=1, initial_capital=50000, currency=currency.USD, commission_type=strategy.commission.percent, commission_value=0.01, slippage=1, max_bars_back=500)
+
+// ─────────────────────────────────────────────
+// INPUTS
+// ─────────────────────────────────────────────
+grp1 = "=== EMAs ==="
+emaFast  = input.int(8,   "Fast EMA",  minval=1, group=grp1)
+emaMid   = input.int(21,  "Mid EMA",   minval=1, group=grp1)
+emaSlow  = input.int(50,  "Slow EMA",  minval=1, group=grp1)
+
+grp2 = "=== RSI ==="
+rsiLen = input.int(14, "RSI Length", minval=2, group=grp2)
+rsiOB  = input.int(70, "Overbought", group=grp2)
+rsiOS  = input.int(30, "Oversold",   group=grp2)
+
+grp3 = "=== MACD ==="
+macdFast = input.int(12, "Fast",   group=grp3)
+macdSlow = input.int(26, "Slow",   group=grp3)
+macdSig  = input.int(9,  "Signal", group=grp3)
+
+grp4 = "=== Risk / ATR ==="
+atrLen   = input.int(14,    "ATR Length",       group=grp4)
+atrSLMul = input.float(1.5, "SL x ATR",  step=0.1, group=grp4)
+atrTPMul = input.float(3.0, "TP x ATR",  step=0.1, group=grp4)
+riskPct  = input.float(1.0, "Risk % per trade", step=0.1, group=grp4)
+
+grp5 = "=== Session Filter ==="
+useSess = input.bool(true, "Only trade London + NY", group=grp5)
+
+grp6 = "=== Filters ==="
+volMul    = input.float(1.2, "Volume filter (xavg)", step=0.1, group=grp6)
+maxTrades = input.int(6,     "Max trades per day",   group=grp6)
+
+// ─────────────────────────────────────────────
+// INDICATORS
+// ─────────────────────────────────────────────
+f = ta.ema(close, emaFast)
+m = ta.ema(close, emaMid)
+s = ta.ema(close, emaSlow)
+
+rsi = ta.rsi(close, rsiLen)
+[macdLine, signalLine, hist] = ta.macd(close, macdFast, macdSlow, macdSig)
+atr    = ta.atr(atrLen)
+volAvg = ta.sma(volume, 20)
+
+// ─────────────────────────────────────────────
+// SESSION CHECK  (London 08-17 UTC, NY 13-22 UTC)
+// ─────────────────────────────────────────────
+inLondon  = not na(time("5", "0800-1700:1234567", "UTC"))
+inNY      = not na(time("5", "1300-2200:1234567", "UTC"))
+inSession = useSess ? (inLondon or inNY) : true
+
+// ─────────────────────────────────────────────
+// DAILY TRADE COUNT
+// ─────────────────────────────────────────────
+var int tradesToday = 0
+if dayofweek != dayofweek[1]
+    tradesToday := 0
+
+underLimit = tradesToday < maxTrades
+
+// ─────────────────────────────────────────────
+// TREND FILTER
+// ─────────────────────────────────────────────
+bullTrend = close > s and f > m
+bearTrend = close < s and f < m
+
+// ─────────────────────────────────────────────
+// ENTRY CONDITIONS
+// ─────────────────────────────────────────────
+longCross  = ta.crossover(f, m)
+longRSI    = rsi > 45 and rsi < rsiOB
+longMACD   = hist > 0 and hist > hist[1]
+longVol    = volume > volAvg * volMul
+longSignal = longCross and longRSI and longMACD and longVol and bullTrend and inSession and underLimit
+
+shortCross  = ta.crossunder(f, m)
+shortRSI    = rsi < 55 and rsi > rsiOS
+shortMACD   = hist < 0 and hist < hist[1]
+shortVol    = volume > volAvg * volMul
+shortSignal = shortCross and shortRSI and shortMACD and shortVol and bearTrend and inSession and underLimit
+
+// ─────────────────────────────────────────────
+// POSITION SIZING  (1% risk per trade)
+// ─────────────────────────────────────────────
+slDist  = atr * atrSLMul
+riskAmt = strategy.equity * (riskPct / 100)
+qty     = math.max(math.floor(riskAmt / slDist), 1)
+
+// ─────────────────────────────────────────────
+// ENTRIES
+// ─────────────────────────────────────────────
+if longSignal and strategy.position_size == 0
+    strategy.entry("LONG", strategy.long, qty=qty, comment="BUY")
+    tradesToday += 1
+
+if shortSignal and strategy.position_size == 0
+    strategy.entry("SHORT", strategy.short, qty=qty, comment="SELL")
+    tradesToday += 1
+
+// ─────────────────────────────────────────────
+// EXITS
+// ─────────────────────────────────────────────
+if strategy.position_size > 0
+    strategy.exit("LONG-X", from_entry="LONG", stop=strategy.position_avg_price - slDist, limit=strategy.position_avg_price + atr * atrTPMul)
+
+if strategy.position_size < 0
+    strategy.exit("SHORT-X", from_entry="SHORT", stop=strategy.position_avg_price + slDist, limit=strategy.position_avg_price - atr * atrTPMul)
+
+// ─────────────────────────────────────────────
+// PLOTS
+// ─────────────────────────────────────────────
+plot(f, "EMA 8",  color=color.new(color.aqua,   0), linewidth=1)
+plot(m, "EMA 21", color=color.new(color.yellow,  0), linewidth=1)
+plot(s, "EMA 50", color=color.new(color.orange,  0), linewidth=2)
+
+bgcolor(longSignal  ? color.new(color.green, 85) : na, title="Long signal")
+bgcolor(shortSignal ? color.new(color.red,   85) : na, title="Short signal")
+
+plotshape(longSignal,  title="BUY",  style=shape.labelup,   location=location.belowbar, color=color.new(color.lime, 0), text="BUY",  textcolor=color.black, size=size.small)
+plotshape(shortSignal, title="SELL", style=shape.labeldown, location=location.abovebar, color=color.new(color.red,  0), text="SELL", textcolor=color.white, size=size.small)
+
+// ─────────────────────────────────────────────
+// DASHBOARD TABLE
+// ─────────────────────────────────────────────
+tableColorFn(v) => v >= 0 ? color.new(color.lime, 20) : color.new(color.red, 20)
+
+var table dash = table.new(position.top_right, 2, 8, bgcolor=color.new(color.black, 20), border_width=1, border_color=color.new(color.gray, 50), frame_width=1, frame_color=color.new(color.gray, 30))
+
+if barstate.islast
+    winRate  = strategy.wintrades / math.max(strategy.closedtrades, 1) * 100
+    netPnL   = strategy.netprofit
+    eq       = strategy.equity
+
+    table.cell(dash, 0, 0, "GOLD SCALPER",  text_color=color.yellow, text_size=size.small, bgcolor=color.new(color.navy, 10))
+    table.cell(dash, 1, 0, "5M AUTO BOT",   text_color=color.yellow, text_size=size.small, bgcolor=color.new(color.navy, 10))
+    table.cell(dash, 0, 1, "Equity",        text_color=color.silver, text_size=size.tiny)
+    table.cell(dash, 1, 1, "$" + str.tostring(eq, "#,##0.00"),       text_color=color.lime, text_size=size.tiny)
+    table.cell(dash, 0, 2, "Net P&L",       text_color=color.silver, text_size=size.tiny)
+    table.cell(dash, 1, 2, "$" + str.tostring(netPnL, "#,##0.00"),   text_color=tableColorFn(netPnL), text_size=size.tiny)
+    table.cell(dash, 0, 3, "Win Rate",      text_color=color.silver, text_size=size.tiny)
+    table.cell(dash, 1, 3, str.tostring(winRate, "#.0") + "%",       text_color=winRate > 50 ? color.lime : color.orange, text_size=size.tiny)
+    table.cell(dash, 0, 4, "Trades",        text_color=color.silver, text_size=size.tiny)
+    table.cell(dash, 1, 4, str.tostring(strategy.closedtrades),      text_color=color.white, text_size=size.tiny)
+    table.cell(dash, 0, 5, "Today",         text_color=color.silver, text_size=size.tiny)
+    table.cell(dash, 1, 5, str.tostring(tradesToday) + "/" + str.tostring(maxTrades), text_color=color.white, text_size=size.tiny)
+    table.cell(dash, 0, 6, "Max DD",        text_color=color.silver, text_size=size.tiny)
+    table.cell(dash, 1, 6, "$" + str.tostring(strategy.max_drawdown, "#,##0.00"), text_color=color.red, text_size=size.tiny)
+    table.cell(dash, 0, 7, "Session",       text_color=color.silver, text_size=size.tiny)
+    table.cell(dash, 1, 7, inSession ? "ACTIVE" : "OFF", text_color=inSession ? color.lime : color.red, text_size=size.tiny)

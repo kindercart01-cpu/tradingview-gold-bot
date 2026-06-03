@@ -1,0 +1,103 @@
+{
+  "strategy": "swing-trading",
+  "watchlist": {
+    "crypto_pairs": [
+      "BTCUSDT",
+      "ETHUSDT",
+      "SOLUSDT",
+      "BNBUSDT",
+      "XRPUSDT",
+      "ADAUSDT",
+      "AVAXUSDT",
+      "DOGEUSDT",
+      "LINKUSDT",
+      "DOTUSDT"
+    ],
+    "macro_dominance": [
+      "BTC.D",
+      "ETH.D",
+      "OTHERS.D",
+      "USDT.D",
+      "TOTAL",
+      "TOTAL2",
+      "TOTAL3"
+    ]
+  },
+  "timeframes": ["1W", "1D", "4H"],
+  "bias": {
+    "bullish": {
+      "ema_position": "Price above 50 EMA AND 50 EMA above 200 EMA (golden cross alignment)",
+      "rsi_range": "RSI 14 between 50 and 70 (momentum without being overbought)",
+      "market_structure": "Higher highs and higher lows on the active timeframe; no recent major resistance overhead"
+    },
+    "bearish": {
+      "ema_position": "Price below 50 EMA AND 50 EMA below 200 EMA (death cross alignment)",
+      "rsi_range": "RSI 14 between 30 and 50 (momentum without being oversold)",
+      "market_structure": "Lower highs and lower lows on the active timeframe; no major support nearby"
+    },
+    "neutral": {
+      "ema_position": "Price between 50 EMA and 200 EMA or EMAs are flat/tangled",
+      "rsi_range": "RSI 14 near 50 (no clear directional momentum)",
+      "market_structure": "Choppy / consolidating range — avoid trading in neutral bias"
+    }
+  },
+  "risk_rules": {
+    "max_risk_per_trade_pct": 1.0,
+    "min_reward_to_risk_ratio": 2.0,
+    "max_open_positions": 5,
+    "stop_loss_placement": "Below nearest significant swing low (long) or above swing high (short)",
+    "position_sizing": "Risk amount = Account balance × 0.01; Position size = Risk amount ÷ (Entry − Stop loss)",
+    "never_move_stop_against_trade": true,
+    "avoid_trading_into_major_news": true
+  },
+  "indicators": [
+    {
+      "name": "RSI",
+      "period": 14,
+      "overbought": 70,
+      "oversold": 30
+    },
+    {
+      "name": "MACD",
+      "fast": 12,
+      "slow": 26,
+      "signal": 9
+    },
+    {
+      "name": "EMA",
+      "period": 50,
+      "color": "blue"
+    },
+    {
+      "name": "EMA",
+      "period": 200,
+      "color": "orange"
+    },
+    {
+      "name": "Volume",
+      "note": "Confirm breakouts and trend moves with above-average volume"
+    }
+  ],
+  "entry_criteria": {
+    "long": [
+      "Bullish bias confirmed on weekly and daily timeframes",
+      "Price pulls back to 50 EMA or key support on 4H",
+      "RSI resets toward 40–50 on 4H before bouncing",
+      "MACD histogram turning positive or bullish cross on 4H",
+      "Volume spike or bullish engulfing candle at entry zone"
+    ],
+    "short": [
+      "Bearish bias confirmed on weekly and daily timeframes",
+      "Price retests 50 EMA or key resistance on 4H",
+      "RSI rejects from 50–60 zone on 4H",
+      "MACD histogram turning negative or bearish cross on 4H",
+      "Volume spike or bearish engulfing candle at entry zone"
+    ]
+  },
+  "exit_criteria": {
+    "take_profit": "Scale out: 50% at 2R, 25% at 3R, let final 25% run with trailing stop",
+    "stop_loss": "Hard stop at predefined invalidation level; no exceptions",
+    "trailing_stop": "Trail stop to breakeven once 1R is reached; use 50 EMA as dynamic trail on higher timeframes"
+  },
+  "notes": "Always align higher timeframe (weekly/daily) bias before entering on 4H. Do not fight the trend. Capital preservation is the top priority."
+}
